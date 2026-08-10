@@ -1,0 +1,1842 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="mobile-web-app-capable" content="yes">
+<title>Sky Hopper — Fly. Grow. Survive.</title>
+<style>
+:root {
+  --sky-1: #38bdf8;
+  --sky-2: #7dd3fc;
+  --accent: #fbbf24;
+  --danger: #ef4444;
+  --ink: #0f172a;
+  --panel: rgba(15, 23, 42, 0.82);
+  --safe-top: env(safe-area-inset-top, 0px);
+  --safe-bottom: env(safe-area-inset-bottom, 0px);
+}
+
+* { margin: 0; padding: 0; box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+
+html, body {
+  width: 100%; height: 100%;
+  overflow: hidden;
+  overscroll-behavior: none;
+  font-family: "Segoe UI", Tahoma, Verdana, Arial, sans-serif;
+  background: #0f172a;
+  color: #fff;
+  user-select: none;
+  -webkit-user-select: none;
+  touch-action: none;
+}
+
+#app {
+  position: fixed;
+  inset: 0;
+  overflow: hidden;
+  background: linear-gradient(#0ea5e9, #7dd3fc 60%, #bae6fd);
+}
+
+#game {
+  position: absolute;
+  inset: 0;
+  display: block;
+  width: 100%; height: 100%;
+  z-index: 1;
+}
+
+/* Environment tint + vignette layered above canvas but below HUD */
+#env-tint {
+  position: absolute; inset: 0; z-index: 2;
+  pointer-events: none;
+  mix-blend-mode: soft-light;
+  opacity: 0;
+  transition: background 0.8s ease, opacity 0.8s ease;
+}
+#vignette {
+  position: absolute; inset: 0; z-index: 3;
+  pointer-events: none;
+  box-shadow: inset 0 0 140px rgba(0,0,0,0.35);
+}
+#damage-flash {
+  position: absolute; inset: 0; z-index: 4;
+  pointer-events: none;
+  background: radial-gradient(circle, rgba(239,68,68,0.15) 0%, rgba(239,68,68,0.6) 100%);
+  opacity: 0;
+}
+
+.hidden { display: none !important; }
+
+/* ---------------- HUD ---------------- */
+#hud {
+  position: absolute; inset: 0; z-index: 5;
+  padding: calc(10px + var(--safe-top)) 14px calc(8px + var(--safe-bottom));
+  pointer-events: none;
+  font-weight: 700;
+  text-shadow: 0 2px 6px rgba(0,0,0,0.35);
+}
+#hud-top {
+  display: flex; justify-content: space-between; align-items: flex-start; gap: 10px;
+}
+#hud-left { text-align: left; min-width: 0; }
+#hud-right { text-align: right; display: flex; flex-direction: column; align-items: flex-end; gap: 6px; pointer-events: auto; }
+#hud-center { text-align: center; flex: 1; }
+
+.hud-level { font-size: 16px; letter-spacing: 1px; }
+#hud-hp { font-size: 15px; letter-spacing: 3px; color: #fca5a5; min-height: 18px; margin-top: 2px; }
+.xp-row { margin-top: 4px; width: 150px; max-width: 42vw; }
+.xp-track {
+  width: 100%; height: 12px; border-radius: 8px;
+  background: rgba(15,23,42,0.45);
+  border: 1px solid rgba(255,255,255,0.5);
+  overflow: hidden;
+}
+#xp-fill {
+  height: 100%; width: 0%;
+  background: linear-gradient(90deg, #34d399, #a3e635, #facc15);
+  border-radius: 8px;
+  transition: width 0.3s ease;
+}
+#xp-label { font-size: 10px; letter-spacing: 0.5px; margin-top: 2px; opacity: 0.9; }
+
+#hud-dist { font-size: 30px; letter-spacing: 1px; line-height: 1; }
+#hud-save-next { font-size: 12px; opacity: 0.95; margin-top: 4px; }
+
+.hud-best { font-size: 13px; opacity: 0.95; }
+.icon-btn {
+  pointer-events: auto;
+  width: 42px; height: 42px; border-radius: 50%;
+  border: 2px solid rgba(255,255,255,0.6);
+  background: rgba(15,23,42,0.4);
+  color: #fff; font-size: 22px; line-height: 1; font-weight: 700;
+  cursor: pointer;
+}
+.icon-btn:active { transform: scale(0.92); }
+
+#hud-save-approaching {
+  position: absolute; top: 44%; left: 50%; transform: translate(-50%, -50%);
+  font-size: 26px; letter-spacing: 1px; font-weight: 900;
+  text-shadow: 0 0 18px #fde047, 0 2px 6px rgba(0,0,0,0.5);
+  color: #fde047;
+  animation: pulseText 0.9s ease-in-out infinite;
+  white-space: nowrap;
+}
+@keyframes pulseText { 0%,100% { transform: translate(-50%,-50%) scale(1); opacity: 1;} 50% { transform: translate(-50%,-50%) scale(1.08); opacity: 0.85;} }
+
+/* ---------------- Screens / menus ---------------- */
+.screen {
+  position: absolute; inset: 0; z-index: 10;
+  display: flex; flex-direction: column; align-items: center; justify-content: center;
+  gap: 18px;
+  background: rgba(8, 22, 40, 0.55);
+  backdrop-filter: blur(3px);
+  padding: 20px;
+  text-align: center;
+  overflow: auto;
+}
+.screen.hidden { display: none; }
+
+.logo-block { display: flex; flex-direction: column; align-items: center; }
+#logo-svg { width: min(92vw, 520px); height: auto; animation: floatLogo 4s ease-in-out infinite; }
+@keyframes floatLogo { 0%,100% { transform: translateY(0);} 50% { transform: translateY(-8px);} }
+#logo-wing { animation: wingFlap 0.8s ease-in-out infinite; transform-origin: 180px 70px; }
+@keyframes wingFlap { 0%,100% { transform: rotate(0deg);} 50% { transform: rotate(-12deg);} }
+
+.tagline { font-size: 18px; letter-spacing: 4px; color: #e0f2fe; margin-top: 6px; text-transform: uppercase; }
+
+.menu-buttons { display: flex; flex-direction: column; gap: 12px; width: min(320px, 84vw); }
+
+.btn {
+  font-family: inherit;
+  font-weight: 800; letter-spacing: 1.5px;
+  padding: 14px 22px; font-size: 17px;
+  border: none; border-radius: 14px;
+  cursor: pointer;
+  color: #0f172a;
+  background: linear-gradient(180deg, #fef3c7, #fbbf24);
+  box-shadow: 0 5px 0 #b45309, 0 8px 18px rgba(0,0,0,0.35);
+  transition: transform 0.05s ease, box-shadow 0.05s ease;
+}
+.btn:hover { filter: brightness(1.05); }
+.btn:active { transform: translateY(4px); box-shadow: 0 1px 0 #b45309; }
+.btn-primary {
+  background: linear-gradient(180deg, #7dd3fc, #0ea5e9);
+  box-shadow: 0 5px 0 #0369a1, 0 8px 18px rgba(0,0,0,0.35);
+}
+.btn-primary:active { box-shadow: 0 1px 0 #0369a1; }
+.btn-secondary {
+  background: rgba(255,255,255,0.16);
+  color: #fff;
+  border: 2px solid rgba(255,255,255,0.5);
+  box-shadow: 0 5px 0 rgba(0,0,0,0.25);
+}
+.btn-secondary:active { box-shadow: 0 1px 0 rgba(0,0,0,0.25); }
+.btn-danger {
+  background: linear-gradient(180deg, #fca5a5, #ef4444);
+  color: #fff;
+  box-shadow: 0 5px 0 #991b1b, 0 8px 18px rgba(0,0,0,0.35);
+}
+.btn-danger:active { box-shadow: 0 1px 0 #991b1b; }
+.btn-sm { padding: 9px 14px; font-size: 13px; border-radius: 10px; }
+.btn:disabled { opacity: 0.45; cursor: not-allowed; }
+
+.save-info {
+  font-size: 13px; color: #e0f2fe;
+  background: rgba(15,23,42,0.55);
+  padding: 8px 16px; border-radius: 12px;
+  line-height: 1.6;
+}
+
+.menu-footer { position: absolute; bottom: calc(14px + var(--safe-bottom)); left: 0; right: 0; font-size: 11px; color: #cbd5e1; opacity: 0.8; }
+
+.panel {
+  background: var(--panel);
+  border: 1px solid rgba(255,255,255,0.15);
+  border-radius: 20px;
+  padding: 26px 22px;
+  width: min(440px, 92vw);
+  display: flex; flex-direction: column; align-items: center; gap: 14px;
+  box-shadow: 0 20px 60px rgba(0,0,0,0.45);
+  backdrop-filter: blur(8px);
+  max-height: 92vh; overflow: auto;
+}
+.panel.wide { width: min(520px, 92vw); }
+.panel.small { width: min(380px, 90vw); }
+.panel h2 { font-size: 26px; letter-spacing: 2px; color: #fde047; }
+
+.howto-list { text-align: left; font-size: 15px; line-height: 1.5; }
+.howto-list p { margin: 8px 0; }
+.controls-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(120px, 1fr)); gap: 10px; width: 100%; text-align: center; font-size: 13px; }
+.controls-grid div { background: rgba(255,255,255,0.08); padding: 10px; border-radius: 10px; }
+
+.setting-row {
+  display: flex; justify-content: space-between; align-items: center;
+  width: 100%; font-size: 15px;
+}
+.toggle {
+  width: 60px; height: 32px; border-radius: 20px;
+  background: rgba(255,255,255,0.25);
+  border: 2px solid rgba(255,255,255,0.4);
+  position: relative; cursor: pointer; transition: background 0.2s;
+}
+.toggle .knob {
+  position: absolute; top: 2px; left: 2px;
+  width: 24px; height: 24px; border-radius: 50%;
+  background: #fff; transition: left 0.2s;
+  box-shadow: 0 2px 4px rgba(0,0,0,0.3);
+}
+.toggle.on { background: #34d399; border-color: #34d399; }
+.toggle.on .knob { left: 30px; }
+
+.stats { font-size: 15px; line-height: 1.7; text-align: left; }
+.stats .stat-row { display: flex; justify-content: space-between; gap: 18px; border-bottom: 1px dashed rgba(255,255,255,0.15); padding: 4px 0; }
+.stats .stat-row .k { color: #cbd5e1; }
+.stats .stat-row .v { font-weight: 800; color: #fde047; }
+
+#gameover-actions, .dialog-buttons { display: flex; flex-direction: column; gap: 10px; width: 100%; }
+
+.crash-title { color: #fca5a5 !important; }
+
+#achievement-list { width: 100%; display: flex; flex-direction: column; gap: 8px; }
+.achievement {
+  display: flex; align-items: center; gap: 12px;
+  background: rgba(255,255,255,0.07);
+  border-radius: 12px; padding: 10px 12px;
+  border: 1px solid rgba(255,255,255,0.1);
+  opacity: 0.45; text-align: left;
+}
+.achievement.unlocked { opacity: 1; border-color: #fbbf24; background: rgba(251,191,36,0.12); }
+.achievement .icon { font-size: 26px; }
+.achievement .a-name { font-weight: 800; }
+.achievement .a-desc { font-size: 12px; color: #cbd5e1; }
+
+/* ---------------- Big overlays (level up / save point / milestone) ---------------- */
+.big-overlay {
+  position: absolute; inset: 0; z-index: 8;
+  display: flex; flex-direction: column; align-items: center; justify-content: center;
+  gap: 10px;
+  text-align: center;
+  pointer-events: none;
+}
+.big-overlay.hidden { display: none; }
+.big-overlay .lu-title, .big-overlay .sp-title, .big-overlay .ms-title {
+  font-size: clamp(30px, 8vw, 56px); font-weight: 900; letter-spacing: 2px;
+  text-shadow: 0 0 26px rgba(253,224,71,0.9), 0 4px 10px rgba(0,0,0,0.6);
+  animation: popIn 0.5s ease;
+}
+#levelup-overlay .lu-title { color: #fde047; }
+#savepoint-overlay .sp-title { color: #86efac; text-shadow: 0 0 26px rgba(134,239,172,0.9), 0 4px 10px rgba(0,0,0,0.6); }
+#milestone-overlay .ms-title { color: #e9d5ff; text-shadow: 0 0 26px rgba(196,181,253,0.9), 0 4px 10px rgba(0,0,0,0.6); }
+
+.lu-level, .sp-km, .ms-km { font-size: clamp(28px, 7vw, 48px); font-weight: 900; color: #fff; animation: popIn 0.5s 0.15s ease both; }
+.lu-detail, .sp-detail { font-size: clamp(16px, 4vw, 22px); font-weight: 700; color: #e0f2fe; animation: popIn 0.5s 0.3s ease both; }
+
+@keyframes popIn {
+  0% { transform: scale(0.3); opacity: 0; }
+  60% { transform: scale(1.15); opacity: 1; }
+  100% { transform: scale(1); opacity: 1; }
+}
+
+/* ---------------- Responsive tweaks ---------------- */
+@media (orientation: landscape) and (max-height: 500px) {
+  #hud-dist { font-size: 22px; }
+  .logo-block { transform: scale(0.8); }
+  .screen { gap: 10px; }
+  .menu-buttons { flex-direction: row; flex-wrap: wrap; justify-content: center; width: 92vw; }
+  .btn { padding: 10px 16px; font-size: 14px; }
+}
+
+@media (max-width: 480px) {
+  .hud-level { font-size: 14px; }
+  #hud-hp { font-size: 13px; }
+  #hud-dist { font-size: 26px; }
+  #xp-label { font-size: 9px; }
+}
+
+/* Fade-in for screens */
+.screen { animation: fadeIn 0.25s ease; }
+@keyframes fadeIn { from { opacity: 0; } to { opacity: 1; } }
+
+</style>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Ccircle cx='50' cy='50' r='44' fill='%2338bdf8'/%3E%3Cpath d='M26 58 Q44 40 74 44 L62 60 Q46 52 26 58Z' fill='%23fbbf24'/%3E%3Ccircle cx='58' cy='42' r='7' fill='%231e293b'/%3E%3C/svg%3E">
+</head>
+<body>
+<div id="app">
+  <!-- Gameplay canvas -->
+  <canvas id="game"></canvas>
+
+  <!-- World environment tint -->
+  <div id="env-tint"></div>
+
+  <!-- Damage flash -->
+  <div id="damage-flash"></div>
+
+  <!-- Full-screen vignette -->
+  <div id="vignette"></div>
+
+  <!-- ============ HUD ============ -->
+  <div id="hud" class="hidden">
+    <div id="hud-top">
+      <div id="hud-left">
+        <div class="hud-level">LEVEL <span id="hud-level-num">1</span></div>
+        <div id="hud-hp"></div>
+        <div class="xp-row">
+          <div class="xp-track"><div id="xp-fill"></div></div>
+          <div id="xp-label">0 / 100 XP</div>
+        </div>
+      </div>
+      <div id="hud-center">
+        <div id="hud-dist">0.0 KM</div>
+        <div id="hud-save-next">Next Save: 25 km</div>
+      </div>
+      <div id="hud-right">
+        <div class="hud-best">BEST <span id="hud-best-val">0.0</span> KM</div>
+        <button id="pause-btn" class="icon-btn" aria-label="Pause">&#8545;</button>
+      </div>
+    </div>
+    <div id="hud-save-approaching" class="hidden"></div>
+  </div>
+
+  <!-- ============ MENU ============ -->
+  <div id="menu-screen" class="screen">
+    <div class="logo-block">
+      <svg id="logo-svg" viewBox="0 0 400 120" role="img" aria-label="Sky Hopper">
+        <defs>
+          <linearGradient id="logoGrad" x1="0" y1="0" x2="1" y2="0">
+            <stop offset="0" stop-color="#a5f3fc"/>
+            <stop offset="0.5" stop-color="#ffffff"/>
+            <stop offset="1" stop-color="#67e8f9"/>
+          </linearGradient>
+          <linearGradient id="wingGrad" x1="0" y1="0" x2="0" y2="1">
+            <stop offset="0" stop-color="#fde047"/>
+            <stop offset="1" stop-color="#f59e0b"/>
+          </linearGradient>
+        </defs>
+        <text x="200" y="78" text-anchor="middle" fill="url(#logoGrad)" stroke="#0ea5e9" stroke-width="2"
+              font-family="'Segoe UI', Tahoma, Verdana, sans-serif" font-weight="900" font-size="62" letter-spacing="3">SKY</text>
+        <path id="logo-wing" d="M70 82 C 120 58, 180 52, 250 60 C 200 70, 150 78, 112 88 C 95 93, 82 88, 70 82 Z"
+              fill="url(#wingGrad)" stroke="#d97706" stroke-width="3"/>
+        <circle cx="88" cy="86" r="11" fill="#ffffff" stroke="#0ea5e9" stroke-width="3"/>
+        <circle cx="91" cy="83" r="4" fill="#0f172a"/>
+        <text x="205" y="112" text-anchor="middle" fill="url(#logoGrad)" stroke="#0284c7" stroke-width="1.5"
+              font-family="'Segoe UI', Tahoma, Verdana, sans-serif" font-weight="900" font-size="40" letter-spacing="2">HOPPER</text>
+      </svg>
+      <div class="tagline">Fly. Grow. Survive.</div>
+    </div>
+    <div class="menu-buttons">
+      <button class="btn btn-primary" data-nav="play">PLAY</button>
+      <button class="btn btn-secondary hidden" id="btn-continue" data-nav="continue">CONTINUE</button>
+      <button class="btn btn-secondary" data-nav="howto">HOW TO PLAY</button>
+      <button class="btn btn-secondary" data-nav="settings">SETTINGS</button>
+      <button class="btn btn-secondary" data-nav="achievements">ACHIEVEMENTS</button>
+    </div>
+    <div id="save-info" class="save-info hidden"></div>
+    <div class="menu-footer">Sky Hopper &middot; a tap-to-fly adventure &middot; saves locally on this device</div>
+  </div>
+
+  <!-- ============ HOW TO PLAY ============ -->
+  <div id="howto-screen" class="screen hidden">
+    <div class="panel">
+      <h2>HOW TO PLAY</h2>
+      <div class="howto-list">
+        <p><b>Flap</b> to stay airborne. Avoid the obstacles.</p>
+        <p><b>Collect XP crystals</b> and pass obstacles to gain XP.</p>
+        <p><b>Level up</b> to gain +1 Max HP and heal fully.</p>
+        <p>Reach <b>save points every 25 km</b> to bank your progress.</p>
+        <p>If you crash, <b>continue from your latest save point</b>.</p>
+      </div>
+      <div class="controls-grid">
+        <div><b>Mobile / Tablet</b><br>Tap to flap</div>
+        <div><b>Desktop</b><br>Space / Click / Enter to flap</div>
+        <div><b>Pause</b><br>P / Escape / &#8545; button</div>
+      </div>
+      <button class="btn btn-secondary" data-nav="back-menu">BACK</button>
+    </div>
+  </div>
+
+  <!-- ============ SETTINGS ============ -->
+  <div id="settings-screen" class="screen hidden">
+    <div class="panel">
+      <h2>SETTINGS</h2>
+      <div class="setting-row">
+        <span>Sound Effects</span>
+        <button class="toggle" id="toggle-sound" data-setting="sound"><span class="knob"></span></button>
+      </div>
+      <div class="setting-row">
+        <span>Vibration</span>
+        <button class="toggle" id="toggle-vibration" data-setting="vibration"><span class="knob"></span></button>
+      </div>
+      <div class="setting-row">
+        <span>Reset Progress</span>
+        <button class="btn btn-danger btn-sm" id="reset-progress">RESET</button>
+      </div>
+      <button class="btn btn-secondary" data-nav="back-menu">BACK</button>
+    </div>
+  </div>
+
+  <!-- ============ ACHIEVEMENTS ============ -->
+  <div id="achievements-screen" class="screen hidden">
+    <div class="panel wide">
+      <h2>ACHIEVEMENTS</h2>
+      <div id="achievement-list"></div>
+      <button class="btn btn-secondary" data-nav="back-menu">BACK</button>
+    </div>
+  </div>
+
+  <!-- ============ PAUSED ============ -->
+  <div id="paused-screen" class="screen hidden">
+    <div class="panel">
+      <h2>GAME PAUSED</h2>
+      <button class="btn btn-primary" id="resume-btn">RESUME</button>
+      <button class="btn btn-secondary" id="restart-btn">RESTART</button>
+      <button class="btn btn-secondary" id="menu-from-pause">MAIN MENU</button>
+    </div>
+  </div>
+
+  <!-- ============ GAME OVER ============ -->
+  <div id="gameover-screen" class="screen hidden">
+    <div class="panel">
+      <h2 class="crash-title">YOU CRASHED</h2>
+      <div id="gameover-stats" class="stats"></div>
+      <div id="gameover-actions">
+        <button class="btn btn-primary" id="continue-save-btn">CONTINUE FROM SAVE POINT</button>
+        <button class="btn btn-secondary" id="new-run-btn">START NEW RUN</button>
+        <button class="btn btn-secondary" id="menu-from-gameover">MAIN MENU</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ============ Confirmation dialog ============ -->
+  <div id="confirm-dialog" class="screen hidden">
+    <div class="panel small">
+      <h2 id="confirm-title">Are you sure?</h2>
+      <p id="confirm-text">This will permanently delete your saved progression.</p>
+      <div class="dialog-buttons">
+        <button class="btn btn-secondary" id="confirm-cancel">Cancel</button>
+        <button class="btn btn-danger" id="confirm-ok">Reset</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ============ Level up overlay ============ -->
+  <div id="levelup-overlay" class="big-overlay hidden">
+    <div class="lu-title">LEVEL UP!</div>
+    <div class="lu-level">LEVEL <span id="lu-num">2</span></div>
+    <div class="lu-detail">MAX HP +1</div>
+    <div class="lu-detail">HP FULLY RESTORED</div>
+  </div>
+
+  <!-- ============ Save point overlay ============ -->
+  <div id="savepoint-overlay" class="big-overlay hidden">
+    <div class="sp-title">SAVE POINT REACHED!</div>
+    <div class="sp-km"><span id="sp-num">25</span> KM</div>
+    <div class="sp-detail">Progress saved</div>
+  </div>
+
+  <!-- ============ Milestone overlay ============ -->
+  <div id="milestone-overlay" class="big-overlay hidden">
+    <div class="ms-title">MILESTONE!</div>
+    <div class="ms-km"><span id="ms-num">100</span> KM</div>
+  </div>
+</div>
+
+<script>
+/* ============================================================
+   SKY HOPPER
+   A tap-to-fly arcade adventure with RPG progression.
+   Vanilla JS + Canvas + Web Audio + localStorage.
+   ============================================================ */
+'use strict';
+
+/* ---------------- Tiny helpers ---------------- */
+const $ = (id) => document.getElementById(id);
+const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+const rand = (a, b) => a + Math.random() * (b - a);
+const lerp = (a, b, t) => a + (b - a) * t;
+const easeOut = (t) => 1 - Math.pow(1 - t, 3);
+const DPR = () => Math.min(window.devicePixelRatio || 1, 2);
+const rAF = (cb) => (window.requestAnimationFrame || ((c) => setTimeout(() => c(performance.now()), 16)))(cb);
+
+/* ============================================================
+   AUDIO  (procedural Web Audio, no copyrighted samples)
+   ============================================================ */
+const AudioMan = {
+  ctx: null, master: null, enabled: true,
+
+  init() {
+    if (this.ctx) { if (this.ctx.state === 'suspended') this.ctx.resume(); return; }
+    const AC = window.AudioContext || window.webkitAudioContext;
+    if (!AC) return;
+    this.ctx = new AC();
+    this.master = this.ctx.createGain();
+    this.master.gain.value = 0.5;
+    this.master.connect(this.ctx.destination);
+  },
+
+  tone(opts) {
+    if (!this.ctx || !this.enabled) return;
+    const o = opts;
+    const t0 = this.ctx.currentTime;
+    const osc = this.ctx.createOscillator();
+    const g = this.ctx.createGain();
+    osc.type = o.type || 'sine';
+    osc.frequency.setValueAtTime(o.f0, t0);
+    if (o.f1) osc.frequency.exponentialRampToValueAtTime(Math.max(1, o.f1), t0 + o.dur);
+    g.gain.setValueAtTime(0.0001, t0);
+    g.gain.exponentialRampToValueAtTime(o.vol || 0.3, t0 + 0.01);
+    g.gain.exponentialRampToValueAtTime(0.0001, t0 + o.dur);
+    osc.connect(g); g.connect(this.master);
+    osc.start(t0); osc.stop(t0 + o.dur + 0.02);
+  },
+
+  noise(dur, vol, freq) {
+    if (!this.ctx || !this.enabled) return;
+    const t0 = this.ctx.currentTime;
+    const len = Math.floor(this.ctx.sampleRate * dur);
+    const buf = this.ctx.createBuffer(1, len, this.ctx.sampleRate);
+    const data = buf.getChannelData(0);
+    for (let i = 0; i < len; i++) data[i] = (Math.random() * 2 - 1) * (1 - i / len);
+    const src = this.ctx.createBufferSource(); src.buffer = buf;
+    const filt = this.ctx.createBiquadFilter();
+    filt.type = 'bandpass'; filt.frequency.value = freq || 1000; filt.Q.value = 0.8;
+    const g = this.ctx.createGain(); g.gain.value = vol;
+    src.connect(filt); filt.connect(g); g.connect(this.master);
+    src.start(t0);
+  },
+
+  flap() { this.tone({ f0: 320, f1: 620, dur: 0.12, type: 'triangle', vol: 0.22 }); },
+  xp() { this.tone({ f0: 780, f1: 1240, dur: 0.18, type: 'sine', vol: 0.25 }); this.tone({ f0: 1560, f1: 1860, dur: 0.2, type: 'sine', vol: 0.18, }); },
+  pass() { this.tone({ f0: 520, f1: 700, dur: 0.1, type: 'sine', vol: 0.12 }); },
+  damage() { this.noise(0.28, 0.5, 500); this.tone({ f0: 220, f1: 90, dur: 0.3, type: 'sawtooth', vol: 0.3 }); },
+  levelup() {
+    [523, 659, 784, 1047].forEach((f, i) => {
+      setTimeout(() => this.tone({ f0: f, f1: f, dur: 0.18, type: 'triangle', vol: 0.3 }), i * 90);
+    });
+  },
+  savepoint() {
+    [523, 659, 784, 1047, 1319].forEach((f, i) => {
+      setTimeout(() => this.tone({ f0: f, f1: f, dur: 0.22, type: 'sine', vol: 0.28 }), i * 80);
+    });
+  },
+  gameover() { [400, 320, 240, 160].forEach((f, i) => { setTimeout(() => this.tone({ f0: f, f1: f * 0.9, dur: 0.25, type: 'triangle', vol: 0.28 }), i * 160); }); },
+  click() { this.tone({ f0: 600, f1: 500, dur: 0.06, type: 'square', vol: 0.12 }); },
+  milestone() { [784, 988, 1319].forEach((f, i) => setTimeout(() => this.tone({ f0: f, f1: f, dur: 0.2, type: 'triangle', vol: 0.3 }), i * 100)); },
+};
+
+const vibrate = (ms) => {
+  if (Settings.vibration && navigator.vibrate) { try { navigator.vibrate(ms); } catch (e) {} }
+};
+
+/* ============================================================
+   ACHIEVEMENTS
+   ============================================================ */
+const ACHIEVEMENTS = [
+  { id: 'first', name: 'First Flight', desc: 'Travel 1 km', km: 1, icon: '�…' },
+  { id: 'rookie', name: 'Sky Rookie', desc: 'Reach 10 km', km: 10, icon: '☁️' },
+  { id: 'checkpoint', name: 'Checkpoint Hunter', desc: 'Reach 25 km', km: 25, icon: '🏁' },
+  { id: 'storm', name: 'Storm Runner', desc: 'Reach 50 km', km: 50, icon: '⚡' },
+  { id: 'master', name: 'Sky Master', desc: 'Reach 100 km', km: 100, icon: '👑' },
+  { id: 'legend', name: 'Legend', desc: 'Reach 500 km', km: 500, icon: '🐉' },
+  { id: 'immortal', name: 'Immortal', desc: 'Reach 1000 km', km: 1000, icon: '♾️' },
+];
+// fix emoji (kept single file safe)
+ACHIEVEMENTS[0].icon = '🛫';
+
+/* ============================================================
+   SAVE SYSTEM  (localStorage, validated)
+   ============================================================ */
+const SAVE_KEY = 'skyHopperSave_v1';
+
+function defaultSave() {
+  return {
+    level: 1, xp: 0, maxHp: 1, currentHp: 1,   // progression snapshot (at save point)
+    saveDistance: 0,                           // latest unlocked save point
+    bestDistance: 0, totalDistance: 0, highestLevel: 1,
+    achievements: [], savePoints: [],
+    settings: { sound: true, vibration: true },
+  };
+}
+
+function validateSave(raw) {
+  if (!raw || typeof raw !== 'object') return null;
+  const d = defaultSave();
+  const n = (v, def, min) => (typeof v === 'number' && isFinite(v)) ? Math.max(min, v) : def;
+  return {
+    level: Math.round(n(raw.level, 1, 1)),
+    xp: n(raw.xp, 0, 0),
+    maxHp: Math.round(n(raw.maxHp, 1, 1)),
+    currentHp: Math.round(n(raw.currentHp, 1, 1)),
+    saveDistance: n(raw.saveDistance, 0, 0),
+    bestDistance: n(raw.bestDistance, 0, 0),
+    totalDistance: n(raw.totalDistance, 0, 0),
+    highestLevel: Math.round(n(raw.highestLevel, 1, 1)),
+    achievements: Array.isArray(raw.achievements) ? raw.achievements.filter(a => typeof a === 'string') : [],
+    savePoints: Array.isArray(raw.savePoints) ? raw.savePoints.map(Number).filter(x => isFinite(x)) : [],
+    settings: {
+      sound: raw.settings && typeof raw.settings.sound === 'boolean' ? raw.settings.sound : true,
+      vibration: raw.settings && typeof raw.settings.vibration === 'boolean' ? raw.settings.vibration : true,
+    },
+  };
+}
+
+function loadSave() {
+  try {
+    const raw = localStorage.getItem(SAVE_KEY);
+    if (!raw) return null;
+    return validateSave(JSON.parse(raw));
+  } catch (e) {
+    console.warn('Could not load save:', e);
+    return null;
+  }
+}
+
+function persistSave() {
+  try { localStorage.setItem(SAVE_KEY, JSON.stringify(Settings.save)); }
+  catch (e) { console.warn('Could not save:', e); }
+}
+
+let Settings = {
+  sound: true, vibration: true,
+  save: null, // validated persistent save
+};
+
+function initSettings() {
+  const s = loadSave();
+  Settings.save = s || defaultSave();
+  if (s) {
+    Settings.sound = s.settings.sound;
+    Settings.vibration = s.settings.vibration;
+  }
+  applySettingsUI();
+}
+
+/* ============================================================
+   GAME STATE
+   ============================================================ */
+const G = {
+  state: 'menu',        // menu | playing | paused | freeze | gameover
+  freezeTimer: 0,
+  freezeType: null,
+
+  // player
+  py: 0, vy: 0,
+  flapV: -480, gravity: 1500,
+  level: 1, xp: 0, hp: 1, maxHp: 1,
+  invuln: 0,
+  hitFlash: 0,
+  wingPhase: 0,
+  lastDamageObstacle: false,
+
+  // world
+  distance: 0,
+  speed: 360,
+  worldX: 0,
+  pxPerKm: 2600,
+
+  // obstacles / pickups
+  obstacles: [],
+  crystals: [],
+  spawnX: 0,
+  patternSince: 0,
+
+  // fx
+  particles: [],
+  shake: 0,
+  flash: 0,
+  glow: 0,
+  menuScroll: 0,
+
+  // stats
+  bestDistance: 0, totalDistance: 0, highestLevel: 1,
+  achievements: new Set(),
+  savePoints: [],
+
+  passedClean: true,
+};
+
+/* ============================================================
+   ENVIRONMENTS  (world progression)
+   ============================================================ */
+const ENVS = [
+  { name: 'Sunny Valley', km: 0, sky: ['#38bdf8', '#7dd3fc', '#bae6fd'], ground: '#22c55e', pipe: '#15803d',
+    cloud: 'rgba(255,255,255,0.9)', accent: '#facc15', tint: 'rgba(0,0,0,0)' },
+  { name: 'Cloud Kingdom', km: 25, sky: ['#c4b5fd', '#a5b4fc', '#e0e7ff'], ground: '#f1f5f9', pipe: '#7c3aed',
+    cloud: 'rgba(255,255,255,0.95)', accent: '#a78bfa', tint: 'rgba(124,58,237,0.15)' },
+  { name: 'Storm Zone', km: 50, sky: ['#334155', '#475569', '#64748b'], ground: '#1e293b', pipe: '#0f172a',
+    cloud: 'rgba(148,163,184,0.8)', accent: '#facc15', tint: 'rgba(30,41,59,0.25)' },
+  { name: 'Crystal Mountains', km: 75, sky: ['#7dd3fc', '#93c5fd', '#bfdbfe'], ground: '#38bdf8', pipe: '#0ea5e9',
+    cloud: 'rgba(255,255,255,0.7)', accent: '#67e8f9', tint: 'rgba(14,165,233,0.12)' },
+  { name: 'Sky Ruins', km: 100, sky: ['#fbbf24', '#fb923c', '#fdba74'], ground: '#b45309', pipe: '#92400e',
+    cloud: 'rgba(254,243,199,0.6)', accent: '#f59e0b', tint: 'rgba(217,119,6,0.15)' },
+  { name: 'Mystic Void', km: 250, sky: ['#0f172a', '#1e1b4b', '#312e81'], ground: '#1e1b4b', pipe: '#7c3aed',
+    cloud: 'rgba(129,140,248,0.5)', accent: '#c084fc', tint: 'rgba(109,40,217,0.25)' },
+];
+
+function envFor(km) {
+  let e = ENVS[0];
+  for (const env of ENVS) if (km >= env.km) e = env;
+  return e;
+}
+
+/* ---------------- Player appearance by level ---------------- */
+function playerStyle(level) {
+  const s = { body: '#fbbf24', wing: '#f59e0b', belly: '#fef3c7', glow: false, trail: false, bigWings: false, legendary: false, eye: '#1e293b' };
+  if (level >= 3) s.body = '#fb923c';
+  if (level >= 5) { s.glow = true; s.wing = '#fde047'; }
+  if (level >= 8) s.body = '#f43f5e';
+  if (level >= 10) { s.trail = true; s.wing = '#38bdf8'; }
+  if (level >= 15) s.body = '#a855f7';
+  if (level >= 20) { s.bigWings = true; s.wing = '#e879f9'; }
+  if (level >= 25) s.body = '#f0abfc';
+  if (level >= 30) { s.legendary = true; s.wing = '#facc15'; s.body = '#ffffff'; s.eye = '#7c3aed'; }
+  return s;
+}
+
+/* ============================================================
+   CANVAS SETUP
+   ============================================================ */
+const canvas = $('game');
+const ctx = canvas.getContext('2d');
+let W = 0, H = 0, groundH = 70;
+
+function resize() {
+  W = window.innerWidth;
+  H = window.innerHeight;
+  const dpr = DPR();
+  canvas.width = Math.floor(W * dpr);
+  canvas.height = Math.floor(H * dpr);
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  groundH = Math.max(46, Math.min(90, H * 0.08));
+  if (G.py === 0) G.py = H * 0.42;
+}
+window.addEventListener('resize', resize);
+
+/* ============================================================
+   SETTINGS UI + SAVE BUTTONS
+   ============================================================ */
+function applySettingsUI() {
+  $('toggle-sound').classList.toggle('on', Settings.sound);
+  $('toggle-vibration').classList.toggle('on', Settings.vibration);
+}
+
+/* ============================================================
+   SCREEN NAVIGATION
+   ============================================================ */
+const screens = ['menu-screen', 'howto-screen', 'settings-screen', 'achievements-screen',
+  'paused-screen', 'gameover-screen', 'confirm-dialog'];
+
+function showScreen(id) {
+  screens.forEach(s => $(s).classList.add('hidden'));
+  if (id) $(id).classList.remove('hidden');
+}
+function show(id) { $(id).classList.remove('hidden'); }
+function hide(id) { $(id).classList.add('hidden'); }
+
+/* ============================================================
+   XP / LEVEL SYSTEM
+   ============================================================ */
+function xpRequired(level) {
+  // matches suggested: 100,150,225,325,450 ... scalable quadratic formula
+  return Math.round(12.5 * (level * level + level) + 75);
+}
+
+function addXP(amount, silent) {
+  G.xp += amount;
+  if (!silent) spawnXPPop(amount);
+  let need = xpRequired(G.level);
+  while (G.xp >= need) {
+    G.xp -= need;
+    G.level++;
+    G.highestLevel = Math.max(G.highestLevel, G.level);
+    levelUp();
+    need = xpRequired(G.level);
+  }
+  updateHUD();
+  if (G.state === 'playing' || G.state === 'freeze') persistProgress();
+}
+
+function levelUp() {
+  G.maxHp++;
+  G.hp = G.maxHp;
+  AudioMan.levelup();
+  vibrate([30, 40, 60]);
+  spawnLevelUpParticles();
+  G.state = 'freeze';
+  G.freezeType = 'levelup';
+  G.freezeTimer = 1.3;
+  G.invuln = Math.max(G.invuln, 2);
+  $('lu-num').textContent = G.level;
+  show('levelup-overlay');
+}
+
+/* ============================================================
+   SAVE POINTS
+   ============================================================ */
+function nextSavePoint() {
+  return (Math.floor(G.distance / 25) + 1) * 25;
+}
+
+function bankSavePoint(km) {
+  G.savePoints.push(km);
+  G.savePoints = [...new Set(G.savePoints)].sort((a, b) => a - b);
+  Settings.save.savePoints = [...G.savePoints];
+  addXP(100, true);          // save point reward (may level up -> freeze)
+  persistProgress();
+}
+
+function onSavePoint() {
+  const km = Math.floor(G.distance / 25) * 25;
+  AudioMan.savepoint();
+  vibrate(80);
+  bankSavePoint(km);
+  spawnSavePointParticles();
+  // Savepoint overlay (unless level-up freeze already active)
+  if (G.state !== 'freeze') {
+    G.state = 'freeze';
+    G.freezeType = 'savepoint';
+    G.freezeTimer = 1.5;
+    G.invuln = Math.max(G.invuln, 2);
+    $('sp-num').textContent = km;
+    show('savepoint-overlay');
+  }
+}
+
+const MILESTONES = [10, 100, 250, 500, 1000];
+
+function onMilestone(km) {
+  AudioMan.milestone();
+  vibrate([50, 60, 50]);
+  if (km % 25 === 0) bankSavePoint(km);   // 100,250,500,1000 double as save points
+  $('ms-num').textContent = km;
+  G.state = 'freeze';
+  G.freezeType = 'milestone';
+  G.freezeTimer = 1.5;
+  G.invuln = Math.max(G.invuln, 2);
+  show('milestone-overlay');
+  spawnMilestoneParticles(km);
+}
+
+/* ============================================================
+   OBSTACLES
+   ============================================================ */
+function difficulty(km) {
+  return clamp(km / 140, 0, 1);
+}
+function gapSize() { return lerp(235, 150, difficulty(G.distance)); }
+function obstacleSpacing() { return lerp(340, 210, difficulty(G.distance)); }
+function currentSpeed() { return Math.min(360 + G.distance * 2.4, 820); }
+
+function spawnObstacle() {
+  const d = difficulty(G.distance);
+  const gap = gapSize();
+  const topH = rand(60, H - groundH - gap - 60);
+  const kind = pickKind(d);
+  const x = W + 60;
+  if (kind === 'boulder') {
+    const r = rand(40, 70) + d * 20;
+    G.obstacles.push({ kind: 'boulder', x, y: rand(80, H - groundH - 80), r, vx: 0, pass: false, id: Math.random() });
+  } else if (kind === 'enemy') {
+    G.obstacles.push({ kind: 'enemy', x, y: rand(80, H - groundH - 80), r: 24, vy: rand(60, 140) * (Math.random() < 0.5 ? 1 : -1), pass: false, id: Math.random() });
+  } else if (kind === 'moving') {
+    G.obstacles.push({
+      kind: 'moving', x, gapCenter: rand(gap / 2 + 40, H - groundH - gap / 2 - 40),
+      gap, amp: rand(30, 70), phase: rand(0, 6.28), speed: rand(1.2, 2.2), pass: false, id: Math.random(),
+    });
+  } else {
+    G.obstacles.push({ kind: 'pipe', x, topH, gap, pass: false, id: Math.random() });
+  }
+  // maybe drop a crystal near the gap
+  if (Math.random() < 0.45) {
+    const cy = kind === 'pipe' ? topH + gap / 2 : rand(120, H - groundH - 120);
+    G.crystals.push({ x: x + 40, y: cy + rand(-70, 70), r: 14, t: rand(0, 6.28) });
+  }
+}
+
+function pickKind(d) {
+  const r = Math.random();
+  if (d > 0.75) { // far: enemies possible
+    if (r < 0.22) return 'enemy';
+    if (r < 0.5) return 'moving';
+    if (r < 0.7) return 'boulder';
+    return 'pipe';
+  }
+  if (d > 0.45) {
+    if (r < 0.3) return 'moving';
+    if (r < 0.5) return 'boulder';
+    return 'pipe';
+  }
+  if (d > 0.2) {
+    if (r < 0.2) return 'moving';
+    return 'pipe';
+  }
+  return 'pipe';
+}
+
+/* ============================================================
+   COLLISION
+   ============================================================ */
+function playerRect() {
+  const r = 22 + Math.min(6, G.level * 0.3);
+  return { x: W * 0.24 - r, y: G.py - r, w: r * 2, h: r * 2, r };
+}
+
+function overlap(ax, ay, aw, ah, bx, by, bw, bh) {
+  return ax < bx + bw && ax + aw > bx && ay < by + bh && ay + ah > by;
+}
+
+function damagePlayer() {
+  if (G.invuln > 0) return;
+  G.hp--;
+  G.lastDamageObstacle = true;
+  G.passedClean = false;
+  G.hitFlash = 0.35;
+  G.shake = 14;
+  G.flash = 0.5;
+  G.invuln = 1.6;
+  AudioMan.damage();
+  vibrate([70, 40, 90]);
+  spawnDamageParticles();
+  spawnPop('-1 HP', W * 0.24, G.py - 40, '#f87171');
+  if (G.hp <= 0) {
+    gameOver();
+    return;
+  }
+  updateHUD();
+  persistProgress();
+}
+
+/* ============================================================
+   PARTICLES
+   ============================================================ */
+const Particles = {
+  spawn(x, y, n, opts) {
+    for (let i = 0; i < n; i++) {
+      const a = rand(0, Math.PI * 2), sp = rand(30, (opts.speed || 180));
+      G.particles.push({
+        x, y, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp - (opts.up || 0),
+        life: rand(0.3, opts.life || 0.8), max: opts.life || 0.8,
+        size: rand(2, opts.size || 6), color: opts.color || '#fff', g: opts.g || 300,
+      });
+    }
+  },
+};
+function spawnXPPop(amount) { spawnPop('+' + amount + ' XP', W * 0.24 + 30, G.py - 50, '#a3e635'); }
+function spawnPop(text, x, y, color) {
+  G.particles.push({ pop: text, x, y, vy: -70, life: 0.9, max: 0.9, color, size: 16 });
+}
+function spawnDamageParticles() { Particles.spawn(W * 0.24, G.py, 20, { color: '#f87171', speed: 220, life: 0.6, g: 500 }); }
+function spawnLevelUpParticles() { Particles.spawn(W * 0.24, G.py, 60, { color: '#fde047', speed: 260, life: 1.0, g: 200, up: 60, size: 7 }); Particles.spawn(W * 0.24, G.py, 30, { color: '#38bdf8', speed: 220, life: 0.9, g: 200, size: 5 }); }
+function spawnSavePointParticles() { Particles.spawn(W / 2, H / 2, 50, { color: '#86efac', speed: 240, life: 1.1, g: 100, size: 6 }); }
+function spawnMilestoneParticles(km) { Particles.spawn(W / 2, H / 2, 50, { color: '#c4b5fd', speed: 260, life: 1.1, g: 100, size: 6 }); }
+function spawnCrystalBurst(x, y) { Particles.spawn(x, y, 18, { color: '#67e8f9', speed: 200, life: 0.7, g: 150, size: 4 }); }
+function spawnTrail() {
+  const s = playerStyle(G.level);
+  if (s.trail && Math.random() < 0.7) {
+    G.particles.push({ x: W * 0.24 - 24, y: G.py + rand(-6, 6), vx: -120, vy: rand(-20, 20), life: 0.4, max: 0.4, size: rand(3, 6), color: s.wing, g: 0 });
+  }
+}
+
+function updateParticles(dt) {
+  for (let i = G.particles.length - 1; i >= 0; i--) {
+    const p = G.particles[i];
+    p.life -= dt;
+    if (p.life <= 0) { G.particles.splice(i, 1); continue; }
+    if (p.pop !== undefined) { p.y += p.vy * dt; continue; }
+    p.x += p.vx * dt; p.y += p.vy * dt;
+    p.vy += (p.g || 0) * dt;
+  }
+  if (G.particles.length > 500) G.particles.splice(0, G.particles.length - 500);
+}
+
+/* ============================================================
+   RUN MANAGEMENT
+   ============================================================ */
+function resetRun(fromSave) {
+  G.obstacles.length = 0;
+  G.crystals.length = 0;
+  G.particles.length = 0;
+  G.shake = 0; G.flash = 0;
+  G.distance = fromSave ? fromSave.distance : 0;
+  G.level = fromSave ? fromSave.level : 1;
+  G.xp = fromSave ? fromSave.xp : 0;
+  G.maxHp = fromSave ? fromSave.maxHp : 1;
+  G.hp = fromSave ? fromSave.currentHp : 1;
+  G.invuln = fromSave ? 2.0 : 1.0;   // protection period
+  G.py = H * 0.42; G.vy = 0;
+  G.worldX = G.distance * G.pxPerKm;
+  G.spawnX = W + 200;
+  G.patternSince = 0;
+  G.passedClean = true;
+  G.lastDamageObstacle = false;
+  // load stats from persistent save
+  G.bestDistance = Settings.save.bestDistance;
+  G.totalDistance = Settings.save.totalDistance;
+  G.highestLevel = Settings.save.highestLevel;
+  G.achievements = new Set(Settings.save.achievements);
+  G.savePoints = [...Settings.save.savePoints];
+  hide('levelup-overlay'); hide('savepoint-overlay'); hide('milestone-overlay');
+  show('hud');
+  updateHUD();
+}
+
+function startPlay() {
+  G.state = 'playing';
+  show('hud');
+  showScreen(null);
+  hide('gameover-screen');
+  resize();
+}
+
+function startFromMenu() {
+  resetRun(null);
+  startPlay();
+}
+
+function startFromSave() {
+  const s = Settings.save;
+  resetRun({ distance: s.saveDistance, level: s.level, xp: s.xp, maxHp: s.maxHp, currentHp: s.currentHp });
+  startPlay();
+}
+
+function newRun() {
+  // reset current run but keep best/total/highest/achievements
+  Settings.save.saveDistance = 0;
+  Settings.save.level = 1;
+  Settings.save.xp = 0;
+  Settings.save.maxHp = 1;
+  Settings.save.currentHp = 1;
+  Settings.save.savePoints = [];
+  persistSave();
+  startFromMenu();
+}
+
+function gameOver() {
+  AudioMan.gameover();
+  vibrate(200);
+  G.state = 'gameover';
+  updateStats();
+  persistProgress();
+  // populate game over screen
+  const s = Settings.save;
+  const latest = s.savePoints.length ? Math.max(...s.savePoints) : 0;
+  const level = G.level, xp = G.xp, need = xpRequired(level);
+  $('gameover-stats').innerHTML =
+    `<div class="stat-row"><span class="k">Distance</span><span class="v">${G.distance.toFixed(1)} km</span></div>` +
+    `<div class="stat-row"><span class="k">Level</span><span class="v">Level ${level}</span></div>` +
+    `<div class="stat-row"><span class="k">XP</span><span class="v">${Math.floor(xp)} / ${need}</span></div>` +
+    `<div class="stat-row"><span class="k">Best Distance</span><span class="v">${s.bestDistance.toFixed(1)} km</span></div>` +
+    `<div class="stat-row"><span class="k">Latest Save Point</span><span class="v">${latest} km</span></div>`;
+  const btn = $('continue-save-btn');
+  btn.textContent = latest > 0 ? `CONTINUE FROM ${latest} KM` : 'CONTINUE FROM 0 KM';
+  hide('hud');
+  showScreen('gameover-screen');
+}
+
+function updateStats() {
+  Settings.save.bestDistance = Math.max(G.bestDistance, G.distance);
+  Settings.save.totalDistance += G.distance;
+  Settings.save.highestLevel = Math.max(Settings.save.highestLevel, G.highestLevel);
+  G.bestDistance = Settings.save.bestDistance;
+  G.totalDistance = Settings.save.totalDistance;
+  G.highestLevel = Settings.save.highestLevel;
+  checkAchievements();
+  persistSave();
+}
+
+function persistProgress() {
+  // update best/total/highest in save as well (live best distance)
+  Settings.save.bestDistance = Math.max(Settings.save.bestDistance, G.distance);
+  Settings.save.totalDistance = Math.max(Settings.save.totalDistance, G.totalDistance);
+  Settings.save.highestLevel = Math.max(Settings.save.highestLevel, G.level);
+  checkAchievements();
+  // if at a save point multiple, snapshot progression
+  const sp = Math.floor(G.distance / 25) * 25;
+  if (sp > 0) {
+    Settings.save.saveDistance = sp;
+    Settings.save.level = G.level;
+    Settings.save.xp = Math.floor(G.xp);
+    Settings.save.maxHp = G.maxHp;
+    Settings.save.currentHp = G.hp;
+  }
+  Settings.save.settings = { sound: Settings.sound, vibration: Settings.vibration };
+  persistSave();
+  updateSaveInfo();
+}
+
+function checkAchievements() {
+  const best = Settings.save.bestDistance;
+  let newly = false;
+  for (const a of ACHIEVEMENTS) {
+    if (best >= a.km && !G.achievements.has(a.id)) {
+      G.achievements.add(a.id);
+      Settings.save.achievements = [...G.achievements];
+      newly = true;
+    }
+  }
+  if (newly) { renderAchievements(); }
+}
+
+function updateSaveInfo() {
+  const s = Settings.save;
+  const hasSave = s.saveDistance > 0 || s.level > 1 || s.bestDistance > 0;
+  $('btn-continue').classList.toggle('hidden', !hasSave);
+  if (hasSave) {
+    const latest = s.savePoints.length ? Math.max(...s.savePoints) : 0;
+    $('save-info').classList.remove('hidden');
+    $('save-info').innerHTML =
+      `Save: <b>${latest} km</b><br>` +
+      `Level ${s.level} &middot; HP ${s.currentHp}/${s.maxHp} &middot; ${Math.floor(s.xp)}/${xpRequired(s.level)} XP<br>` +
+      `Best: ${s.bestDistance.toFixed(1)} km`;
+  }
+}
+
+/* ============================================================
+   UPDATE LOOP
+   ============================================================ */
+let lastTime = 0;
+let frameAcc = 0;
+
+function update(dt) {
+  // HUD always
+  updateHUD();
+
+  // ambient world scroll in menu (scenery moves slowly)
+  if (G.state === 'menu') {
+    G.menuScroll += 90 * dt;
+    return;
+  }
+
+  // freeze (level up / save point / milestone): pause world, keep fx
+  if (G.state === 'freeze') {
+    G.freezeTimer -= dt;
+    updateParticles(dt);
+    if (G.freezeTimer <= 0) {
+      G.state = 'playing';
+      hide('levelup-overlay'); hide('savepoint-overlay'); hide('milestone-overlay');
+    }
+    return;
+  }
+
+  if (G.state !== 'playing') { updateParticles(dt); return; }
+
+  // ---- timers ----
+  G.invuln = Math.max(0, G.invuln - dt);
+  G.hitFlash = Math.max(0, G.hitFlash - dt);
+  G.shake = Math.max(0, G.shake - dt * 30);
+  G.flash = Math.max(0, G.flash - dt);
+
+  // ---- speed & distance ----
+  G.speed = currentSpeed();
+  const kmGain = (G.speed * dt) / G.pxPerKm;
+  G.distance += kmGain;
+  G.totalDistance += kmGain;
+  G.worldX += G.speed * dt;
+
+  // XP per km
+  G.xp += kmGain;   // +1 XP per km
+  let need = xpRequired(G.level);
+  if (G.xp >= need) { // level up via distance xp
+    G.xp -= need; G.level++; G.highestLevel = Math.max(G.highestLevel, G.level); levelUp();
+    updateHUD(); return;
+  }
+
+  // ---- save points / milestones ----
+  const spMilestone = Math.floor(G.distance / 25);
+  if (spMilestone > 0 && spMilestone > G.patternSince) {
+    const km = spMilestone * 25;
+    G.patternSince = spMilestone;
+    if ([100, 250, 500, 1000].includes(km)) { onMilestone(km); }
+    else { onSavePoint(); }
+    updateHUD(); return;
+  }
+  if (G.distance >= 10 && !G.m_10) {
+    G.m_10 = true;
+    onMilestone(10);
+    updateHUD(); return;
+  }
+
+  // ---- player physics ----
+  G.vy += G.gravity * dt;
+  G.py += G.vy * dt;
+  G.wingPhase += dt * 12;
+
+  // flap feedback trail
+  spawnTrail();
+
+  // boundaries: ground & ceiling -> damage
+  const pr = playerRect();
+  if (G.py + pr.r > H - groundH) {
+    G.py = H - groundH - pr.r;
+    G.vy = Math.min(G.vy, 0);
+    damagePlayer();
+  } else if (G.py - pr.r < 8) {
+    G.py = 8 + pr.r;
+    G.vy = Math.max(G.vy, 0);
+    damagePlayer();
+  }
+
+  // ---- spawn obstacles ----
+  G.spawnX -= G.speed * dt;
+  if (G.spawnX <= W - obstacleSpacing()) {
+    spawnObstacle();
+    G.spawnX = W;
+  }
+
+  // ---- move + collide obstacles ----
+  for (let i = G.obstacles.length - 1; i >= 0; i--) {
+    const o = G.obstacles[i];
+    o.x -= G.speed * dt;
+    if (o.kind === 'moving') {
+      o.gapCenter += Math.sin(G.worldX * 0.002 + o.phase) * o.speed * 40 * dt;
+    } else if (o.kind === 'enemy') {
+      o.y += o.vy * dt;
+      if (o.y < 40) { o.y = 40; o.vy = Math.abs(o.vy); }
+      if (o.y > H - groundH - 40) { o.y = H - groundH - 40; o.vy = -Math.abs(o.vy); }
+    }
+
+    // passing reward
+    const passX = o.kind === 'pipe' ? o.x + 40 : o.x + o.r;
+    if (!o.pass && passX < pr.x) {
+      o.pass = true;
+      addXP(10, true);
+      if (G.passedClean) addXP(5, true);
+      G.passedClean = false;
+      AudioMan.pass();
+    }
+
+    // collision
+    let hit = false;
+    if (o.kind === 'pipe') {
+      const pipeW = 64;
+      if (overlap(pr.x, pr.y, pr.w, pr.h, o.x, 0, pipeW, o.topH) ||
+          overlap(pr.x, pr.y, pr.w, pr.h, o.x, o.topH + o.gap, pipeW, H)) hit = true;
+    } else if (o.kind === 'boulder') {
+      const dx = (pr.x + pr.w / 2) - o.x, dy = (pr.y + pr.h / 2) - o.y;
+      const rr = o.r + pr.r * 0.8;
+      if (dx * dx + dy * dy < rr * rr) hit = true;
+    } else if (o.kind === 'enemy') {
+      const dx = (pr.x + pr.w / 2) - o.x, dy = (pr.y + pr.h / 2) - o.y;
+      const rr = o.r + pr.r * 0.8;
+      if (dx * dx + dy * dy < rr * rr) hit = true;
+    } else if (o.kind === 'moving') {
+      const pipeW = 64;
+      const topH = o.gapCenter - o.gap / 2;
+      if (overlap(pr.x, pr.y, pr.w, pr.h, o.x, 0, pipeW, topH) ||
+          overlap(pr.x, pr.y, pr.w, pr.h, o.x, o.gapCenter + o.gap / 2, pipeW, H)) hit = true;
+    }
+    if (hit) damagePlayer();
+    if (G.state !== 'playing') return;
+
+    if (o.x + 200 < 0) G.obstacles.splice(i, 1);
+  }
+
+  // ---- crystals ----
+  for (let i = G.crystals.length - 1; i >= 0; i--) {
+    const c = G.crystals[i];
+    c.x -= G.speed * dt;
+    c.t += dt * 3;
+    c.y += Math.sin(c.t) * 0.8;
+    const dx = (pr.x + pr.w / 2) - c.x, dy = (pr.y + pr.h / 2) - c.y;
+    if (dx * dx + dy * dy < (c.r + pr.r) * (c.r + pr.r)) {
+      addXP(25, true);
+      AudioMan.xp();
+      vibrate(15);
+      spawnCrystalBurst(c.x, c.y);
+      G.crystals.splice(i, 1);
+      continue;
+    }
+    if (c.x < -30) G.crystals.splice(i, 1);
+  }
+
+  updateParticles(dt);
+}
+
+/* ============================================================
+   HUD
+   ============================================================ */
+function updateHUD() {
+  $('hud-level-num').textContent = G.level;
+  const hpStr = '♥'.repeat(Math.max(0, G.hp)) + '♡'.repeat(Math.max(0, G.maxHp - G.hp));
+  $('hud-hp').textContent = hpStr || '';
+  const need = xpRequired(G.level);
+  $('xp-fill').style.width = clamp(G.xp / need, 0, 1) * 100 + '%';
+  $('xp-label').textContent = `${Math.floor(G.xp)} / ${need} XP`;
+  $('hud-dist').textContent = G.distance.toFixed(1) + ' KM';
+  $('hud-best-val').textContent = Settings.save.bestDistance.toFixed(1);
+  const next = nextSavePoint();
+  const rem = Math.max(0, next - G.distance);
+  $('hud-save-next').textContent = `Next Save: ${next} km · ${rem.toFixed(1)} km left`;
+  const approaching = $('hud-save-approaching');
+  if (rem <= 6 && G.state === 'playing') {
+    approaching.textContent = `SAVE POINT IN ${rem.toFixed(1)} KM`;
+    approaching.classList.remove('hidden');
+  } else {
+    approaching.classList.add('hidden');
+  }
+}
+
+/* ============================================================
+   RENDER
+   ============================================================ */
+function render() {
+  const env = envFor(G.distance);
+  // background
+  const g = ctx.createLinearGradient(0, 0, 0, H);
+  g.addColorStop(0, env.sky[0]); g.addColorStop(0.6, env.sky[1]); g.addColorStop(1, env.sky[2]);
+  ctx.fillStyle = g; ctx.fillRect(0, 0, W, H);
+
+  drawStars(env);
+  drawSunMoon(env);
+  drawClouds(env);
+  drawMountains(env);
+  drawGround(env);
+
+  ctx.save();
+  if (G.shake > 0) ctx.translate(rand(-G.shake, G.shake) * 0.5, rand(-G.shake, G.shake) * 0.5);
+
+  // save point markers on ground
+  drawSavePointMarkers();
+
+  // crystals
+  for (const c of G.crystals) drawCrystal(c);
+
+  // obstacles
+  for (const o of G.obstacles) drawObstacle(o, env);
+
+  // player (if playing/freeze/paused)
+  if (G.state !== 'menu' && G.state !== 'gameover') drawPlayer();
+
+  // particles
+  drawParticles();
+
+  ctx.restore();
+
+  // screen flash
+  if (G.flash > 0) {
+    ctx.fillStyle = `rgba(239,68,68,${G.flash * 0.35})`;
+    ctx.fillRect(0, 0, W, H);
+  }
+
+  // environment tint
+  const tintEl = $('env-tint');
+  tintEl.style.background = env.tint;
+  tintEl.style.opacity = env.km > 0 ? '1' : '0';
+}
+
+function drawStars(env) {
+  // stars only in darker zones
+  const dark = env.name === 'Mystic Void' || env.name === 'Storm Zone';
+  if (!dark) return;
+  ctx.fillStyle = 'rgba(255,255,255,0.7)';
+  const n = env.name === 'Mystic Void' ? 120 : 30;
+  for (let i = 0; i < n; i++) {
+    const sx = (i * 137.5 + G.menuScroll * 0.1 + (G.state === 'playing' ? G.worldX * 0.1 : 0)) % W;
+    const sy = (i * 89.7) % (H * 0.7);
+    const tw = 0.5 + 0.5 * Math.sin((i + performance.now() * 0.001) * 2);
+    ctx.globalAlpha = 0.3 + tw * 0.6;
+    ctx.fillRect(sx, sy, 2, 2);
+  }
+  ctx.globalAlpha = 1;
+}
+
+function drawSunMoon(env) {
+  const x = W * 0.82, y = H * 0.16, r = 40;
+  if (env.name === 'Mystic Void') {
+    ctx.fillStyle = '#e2e8f0'; ctx.beginPath(); ctx.arc(x, y, r, 0, 7); ctx.fill();
+    ctx.fillStyle = env.sky[2]; ctx.beginPath(); ctx.arc(x - 16, y - 8, r, 0, 7); ctx.fill();
+    return;
+  }
+  if (env.name === 'Storm Zone') {
+    ctx.fillStyle = 'rgba(253,224,71,0.25)'; ctx.beginPath(); ctx.arc(x, y, r, 0, 7); ctx.fill();
+    return;
+  }
+  ctx.fillStyle = '#fde047'; ctx.beginPath(); ctx.arc(x, y, r, 0, 7); ctx.fill();
+  ctx.fillStyle = '#fef08a'; ctx.beginPath(); ctx.arc(x - 10, y - 10, 30, 0, 7); ctx.fill();
+}
+
+function drawClouds(env) {
+  const scroll = (G.state === 'playing' ? G.worldX : G.menuScroll) * 0.35;
+  ctx.fillStyle = env.cloud;
+  for (let i = 0; i < 8; i++) {
+    const cx = ((i * 330 + 120) - scroll) % (W + 300) - 150;
+    const cy = 40 + (i * 97) % (H * 0.5);
+    const s = 0.6 + (i % 3) * 0.35;
+    ctx.beginPath();
+    ctx.ellipse(cx, cy, 60 * s, 22 * s, 0, 0, 7);
+    ctx.ellipse(cx + 40 * s, cy - 14 * s, 40 * s, 18 * s, 0, 0, 7);
+    ctx.ellipse(cx - 45 * s, cy + 6 * s, 38 * s, 16 * s, 0, 0, 7);
+    ctx.fill();
+  }
+}
+
+function drawMountains(env) {
+  const scroll = (G.state === 'playing' ? G.worldX : G.menuScroll) * 0.2;
+  const baseY = H - groundH;
+  ctx.fillStyle = env.name === 'Storm Zone' ? 'rgba(51,65,85,0.6)' : 'rgba(255,255,255,0.28)';
+  for (let m = 0; m < 3; m++) {
+    const off = (m * 420 - scroll) % (W + 800) - 400;
+    const peak = H * (0.35 + m * 0.08);
+    ctx.beginPath();
+    ctx.moveTo(off - 200, baseY);
+    ctx.lineTo(off, peak);
+    ctx.lineTo(off + 220, baseY);
+    ctx.closePath(); ctx.fill();
+  }
+}
+
+function drawGround(env) {
+  const y = H - groundH;
+  const grad = ctx.createLinearGradient(0, y, 0, H);
+  grad.addColorStop(0, env.ground); grad.addColorStop(1, shade(env.ground, -25));
+  ctx.fillStyle = grad; ctx.fillRect(0, y, W, groundH);
+  // grass line
+  ctx.fillStyle = 'rgba(255,255,255,0.3)';
+  ctx.fillRect(0, y, W, 3);
+  // scrolling dashes on ground
+  const scroll = (G.state === 'playing' ? G.worldX : G.menuScroll) * 0.5;
+  ctx.strokeStyle = 'rgba(0,0,0,0.15)'; ctx.lineWidth = 2;
+  ctx.beginPath();
+  for (let i = 0; i < 40; i++) {
+    const gx = ((i * 90) - scroll) % W;
+    ctx.moveTo(gx, y + 14); ctx.lineTo(gx + 40, y + 14);
+  }
+  ctx.stroke();
+}
+
+function shade(hex, amt) {
+  const n = parseInt(hex.slice(1), 16);
+  let r = (n >> 16) + amt, g = ((n >> 8) & 255) + amt, b = (n & 255) + amt;
+  r = clamp(r, 0, 255); g = clamp(g, 0, 255); b = clamp(b, 0, 255);
+  return `rgb(${r},${g},${b})`;
+}
+
+function drawSavePointMarkers() {
+  const y = H - groundH;
+  // draw next save flag ahead
+  const next = nextSavePoint();
+  const distAhead = (next - G.distance) * G.pxPerKm;
+  const fx = W * 0.24 + distAhead;
+  if (fx < W + 100 && fx > 0) {
+    ctx.fillStyle = '#fde047';
+    ctx.fillRect(fx, y - 34, 6, 34);
+    ctx.beginPath(); ctx.moveTo(fx + 6, y - 34); ctx.lineTo(fx + 30, y - 28); ctx.lineTo(fx + 6, y - 20); ctx.closePath(); ctx.fill();
+  }
+}
+
+function drawCrystal(c) {
+  const pulse = 0.5 + 0.5 * Math.sin(c.t);
+  ctx.save();
+  ctx.translate(c.x, c.y + Math.sin(c.t) * 4);
+  ctx.rotate(Math.sin(c.t) * 0.3);
+  ctx.shadowColor = '#67e8f9'; ctx.shadowBlur = 12 + pulse * 10;
+  const grd = ctx.createLinearGradient(-10, -12, 10, 12);
+  grd.addColorStop(0, '#a5f3fc'); grd.addColorStop(1, '#06b6d4');
+  ctx.fillStyle = grd;
+  ctx.beginPath();
+  ctx.moveTo(0, -14); ctx.lineTo(10, -4); ctx.lineTo(10, 8); ctx.lineTo(0, 14); ctx.lineTo(-10, 8); ctx.lineTo(-10, -4);
+  ctx.closePath(); ctx.fill();
+  ctx.shadowBlur = 0;
+  ctx.fillStyle = 'rgba(255,255,255,0.8)';
+  ctx.beginPath(); ctx.moveTo(-3, -8); ctx.lineTo(3, -2); ctx.lineTo(3, 4); ctx.lineTo(-3, 0); ctx.closePath(); ctx.fill();
+  ctx.restore();
+}
+
+function drawObstacle(o, env) {
+  if (o.kind === 'pipe') {
+    const w = 64;
+    // top pipe
+    ctx.fillStyle = env.pipe;
+    roundRect(o.x, 0, w, o.topH, { tl: 0, tr: 0, bl: 6, br: 6 });
+    ctx.fill();
+    ctx.fillStyle = env.accent;
+    roundRect(o.x - 4, o.topH - 26, w + 8, 26, { bl: 8, br: 8 }); ctx.fill();
+    // bottom pipe
+    ctx.fillStyle = env.pipe;
+    roundRect(o.x, o.topH + o.gap, w, H - o.topH - o.gap, { tl: 6, tr: 6 });
+    ctx.fill();
+    ctx.fillStyle = env.accent;
+    roundRect(o.x - 4, o.topH + o.gap, w + 8, 26, { tl: 8, tr: 8 }); ctx.fill();
+  } else if (o.kind === 'moving') {
+    const w = 64;
+    const topH = o.gapCenter - o.gap / 2;
+    ctx.fillStyle = env.pipe;
+    roundRect(o.x, 0, w, topH, { bl: 6, br: 6 }); ctx.fill();
+    ctx.fillStyle = env.accent; roundRect(o.x - 4, topH - 26, w + 8, 26, { bl: 8, br: 8 }); ctx.fill();
+    ctx.fillStyle = env.pipe;
+    roundRect(o.x, o.gapCenter + o.gap / 2, w, H - o.gapCenter - o.gap / 2, { tl: 6, tr: 6 }); ctx.fill();
+    ctx.fillStyle = env.accent; roundRect(o.x - 4, o.gapCenter + o.gap / 2, w + 8, 26, { tl: 8, tr: 8 }); ctx.fill();
+    // movement indicator
+    ctx.fillStyle = 'rgba(255,255,255,0.4)';
+    ctx.beginPath(); ctx.moveTo(o.x + w / 2 - 10, topH + 10); ctx.lineTo(o.x + w / 2 + 10, topH + 10); ctx.lineTo(o.x + w / 2, topH - 2); ctx.closePath(); ctx.fill();
+  } else if (o.kind === 'boulder') {
+    ctx.fillStyle = '#57534e';
+    ctx.beginPath(); ctx.arc(o.x, o.y, o.r, 0, 7); ctx.fill();
+    ctx.fillStyle = '#78716c';
+    ctx.beginPath(); ctx.arc(o.x - o.r * 0.3, o.y - o.r * 0.3, o.r * 0.5, 0, 7); ctx.fill();
+    ctx.fillStyle = '#44403c';
+    ctx.beginPath(); ctx.arc(o.x + o.r * 0.2, o.y + o.r * 0.4, o.r * 0.2, 0, 7); ctx.fill();
+  } else if (o.kind === 'enemy') {
+    ctx.fillStyle = '#ef4444';
+    ctx.beginPath(); ctx.arc(o.x, o.y, o.r, 0, 7); ctx.fill();
+    ctx.fillStyle = '#7f1d1d';
+    ctx.beginPath(); ctx.arc(o.x, o.y, o.r - 5, 0, 7); ctx.fill();
+    // spikes
+    ctx.fillStyle = '#ef4444';
+    for (let s = 0; s < 8; s++) {
+      const a = s * Math.PI / 4 + G.wingPhase * 0.2;
+      ctx.beginPath();
+      ctx.moveTo(o.x + Math.cos(a) * o.r * 0.7, o.y + Math.sin(a) * o.r * 0.7);
+      ctx.lineTo(o.x + Math.cos(a) * (o.r + 10), o.y + Math.sin(a) * (o.r + 10));
+      ctx.lineTo(o.x + Math.cos(a + 0.3) * o.r * 0.7, o.y + Math.sin(a + 0.3) * o.r * 0.7);
+      ctx.closePath(); ctx.fill();
+    }
+    ctx.fillStyle = '#fecaca'; ctx.beginPath(); ctx.arc(o.x, o.y, 6, 0, 7); ctx.fill();
+  }
+}
+
+function roundRect(x, y, w, h, r) {
+  ctx.beginPath();
+  const { tl = 0, tr = 0, bl = 0, br = 0 } = r || {};
+  ctx.moveTo(x + tl, y);
+  ctx.lineTo(x + w - tr, y); ctx.quadraticCurveTo(x + w, y, x + w, y + tr);
+  ctx.lineTo(x + w, y + h - br); ctx.quadraticCurveTo(x + w, y + h, x + w - br, y + h);
+  ctx.lineTo(x + bl, y + h); ctx.quadraticCurveTo(x, y + h, x, y + h - bl);
+  ctx.lineTo(x, y + tl); ctx.quadraticCurveTo(x, y, x + tl, y);
+  ctx.closePath();
+}
+
+function drawPlayer() {
+  const px = W * 0.24;
+  const s = playerStyle(G.level);
+  const blink = G.invuln > 0 && Math.floor(G.invuln * 12) % 2 === 0;
+
+  ctx.save();
+  ctx.translate(px, G.py);
+  if (blink) ctx.globalAlpha = 0.35;
+
+  // legendary glow aura
+  if (s.legendary) {
+    ctx.shadowColor = '#facc15'; ctx.shadowBlur = 40;
+  } else if (s.glow) {
+    ctx.shadowColor = s.wing; ctx.shadowBlur = 20;
+  }
+
+  const flap = Math.sin(G.wingPhase);
+  const wing = flap * 0.6;
+
+  // tail
+  ctx.fillStyle = s.body;
+  ctx.beginPath();
+  ctx.moveTo(-16, 2);
+  ctx.lineTo(-34, -6 + wing * 6);
+  ctx.lineTo(-30, 8);
+  ctx.closePath(); ctx.fill();
+
+  // wing
+  ctx.save();
+  ctx.translate(-2, -4); ctx.rotate(-0.4 + wing);
+  ctx.fillStyle = s.wing;
+  ctx.beginPath();
+  const ws = s.bigWings ? 1.5 : 1;
+  ctx.ellipse(0, -12 * ws, 18 * ws, 10 * ws, -0.3, 0, 7);
+  ctx.fill();
+  ctx.restore();
+
+  // body
+  const bodyGrad = ctx.createLinearGradient(0, -20, 0, 16);
+  bodyGrad.addColorStop(0, lighten(s.body, 30)); bodyGrad.addColorStop(1, s.body);
+  ctx.fillStyle = bodyGrad;
+  ctx.beginPath(); ctx.ellipse(0, 0, 20, 17, 0, 0, 7); ctx.fill();
+
+  // belly
+  ctx.fillStyle = s.belly;
+  ctx.beginPath(); ctx.ellipse(4, 6, 11, 8, 0, 0, 7); ctx.fill();
+
+  // beak
+  ctx.fillStyle = '#f97316';
+  ctx.beginPath(); ctx.moveTo(16, -3); ctx.lineTo(30, 2); ctx.lineTo(16, 7); ctx.closePath(); ctx.fill();
+  ctx.fillStyle = '#ea580c';
+  ctx.beginPath(); ctx.moveTo(18, 3); ctx.lineTo(28, 4); ctx.lineTo(17, 6); ctx.closePath(); ctx.fill();
+
+  // eye
+  ctx.fillStyle = '#fff';
+  ctx.beginPath(); ctx.arc(11, -6, 5, 0, 7); ctx.fill();
+  ctx.fillStyle = s.eye;
+  ctx.beginPath(); ctx.arc(12, -6, 3, 0, 7); ctx.fill();
+  ctx.fillStyle = '#fff';
+  ctx.beginPath(); ctx.arc(13, -7, 1.2, 0, 7); ctx.fill();
+
+  // crown for high levels
+  if (s.legendary) {
+    ctx.fillStyle = '#fde047';
+    ctx.beginPath(); ctx.moveTo(-8, -18); ctx.lineTo(-4, -26); ctx.lineTo(0, -19); ctx.lineTo(4, -27); ctx.lineTo(8, -18); ctx.closePath(); ctx.fill();
+  }
+
+  ctx.restore();
+}
+
+function lighten(hex, amt) {
+  const n = parseInt(hex.slice(1), 16);
+  let r = clamp((n >> 16) + amt, 0, 255), g = clamp(((n >> 8) & 255) + amt, 0, 255), b = clamp((n & 255) + amt, 0, 255);
+  return `rgb(${r},${g},${b})`;
+}
+
+function drawParticles() {
+  for (const p of G.particles) {
+    const t = p.life / p.max;
+    if (p.pop !== undefined) {
+      ctx.font = 'bold 20px sans-serif';
+      ctx.textAlign = 'center';
+      ctx.globalAlpha = t;
+      ctx.fillStyle = p.color;
+      ctx.strokeStyle = 'rgba(0,0,0,0.4)'; ctx.lineWidth = 3;
+      ctx.strokeText(p.pop, p.x, p.y);
+      ctx.fillText(p.pop, p.x, p.y);
+      ctx.globalAlpha = 1;
+      continue;
+    }
+    ctx.globalAlpha = t;
+    ctx.fillStyle = p.color;
+    ctx.beginPath(); ctx.arc(p.x, p.y, p.size * (0.4 + 0.6 * t), 0, 7); ctx.fill();
+  }
+  ctx.globalAlpha = 1;
+}
+
+/* ============================================================
+   MAIN LOOP
+   ============================================================ */
+function loop(ts) {
+  const dt = Math.min(0.033, (ts - lastTime) / 1000 || 0.016);
+  lastTime = ts;
+  update(dt);
+  render();
+  rAF(loop);
+}
+
+/* ============================================================
+   ACHIEVEMENTS SCREEN
+   ============================================================ */
+function renderAchievements() {
+  const list = $('achievement-list');
+  list.innerHTML = '';
+  for (const a of ACHIEVEMENTS) {
+    const unlocked = G.achievements.has(a.id);
+    const el = document.createElement('div');
+    el.className = 'achievement' + (unlocked ? ' unlocked' : '');
+    el.innerHTML = `<div class="icon">${a.icon}</div><div><div class="a-name">${a.name}</div><div class="a-desc">${a.desc}</div></div>`;
+    list.appendChild(el);
+  }
+}
+
+/* ============================================================
+   INPUT
+   ============================================================ */
+function flap() {
+  if (G.state !== 'playing') return;
+  G.vy = G.flapV;
+  G.wingPhase += 1;
+  AudioMan.flap();
+  spawnFlapParticles();
+}
+function spawnFlapParticles() {
+  Particles.spawn(W * 0.24 - 14, G.py + 4, 4, { color: 'rgba(255,255,255,0.7)', speed: 60, life: 0.3, g: 0 });
+}
+
+// tap/click on canvas = flap
+function pointerDown(e) {
+  AudioMan.init();
+  // only flap when actually playing
+  if (G.state === 'playing') {
+    e.preventDefault();
+    flap();
+  }
+}
+
+window.addEventListener('keydown', (e) => {
+  AudioMan.init();
+  if (['Space', 'ArrowUp', 'Enter'].includes(e.code) && G.state === 'playing') {
+    e.preventDefault();
+    flap();
+  } else if (e.code === 'KeyP' || e.code === 'Escape') {
+    if (G.state === 'playing') pauseGame();
+    else if (G.state === 'paused') resumeGame();
+  }
+});
+
+/* ============================================================
+   PAUSE / RESUME / RESTART
+   ============================================================ */
+function pauseGame() {
+  if (G.state !== 'playing') return;
+  G.state = 'paused';
+  AudioMan.click();
+  persistProgress();
+  showScreen('paused-screen');
+}
+function resumeGame() {
+  if (G.state !== 'paused') return;
+  G.state = 'playing';
+  AudioMan.click();
+  showScreen(null);
+  lastTime = performance.now();
+}
+function restartCurrent() {
+  // restart from 0 but keep stats (like new run without confirm)
+  AudioMan.click();
+  newRun();
+}
+function goMainMenu() {
+  AudioMan.click();
+  persistProgress();
+  G.state = 'menu';
+  hide('hud');
+  showScreen('menu-screen');
+  updateSaveInfo();
+}
+
+/* ============================================================
+   UI WIRING
+   ============================================================ */
+function openMenu() { G.state = 'menu'; showScreen('menu-screen'); updateSaveInfo(); }
+
+document.addEventListener('click', (e) => {
+  const nav = e.target.closest('[data-nav]');
+  if (nav) {
+    AudioMan.click();
+    const a = nav.dataset.nav;
+    if (a === 'play') startFromMenu();
+    else if (a === 'continue') startFromSave();
+    else if (a === 'howto') showScreen('howto-screen');
+    else if (a === 'settings') { applySettingsUI(); showScreen('settings-screen'); }
+    else if (a === 'achievements') { renderAchievements(); showScreen('achievements-screen'); }
+    else if (a === 'back-menu') showScreen('menu-screen');
+  }
+});
+
+$('pause-btn').addEventListener('click', pauseGame);
+$('resume-btn').addEventListener('click', resumeGame);
+$('restart-btn').addEventListener('click', restartCurrent);
+$('menu-from-pause').addEventListener('click', goMainMenu);
+$('continue-save-btn').addEventListener('click', startFromSave);
+$('new-run-btn').addEventListener('click', () => openConfirm('Start a new run from 0 km? Your best distance and achievements will be kept.', () => { newRun(); }));
+$('menu-from-gameover').addEventListener('click', goMainMenu);
+
+// settings toggles
+$('toggle-sound').addEventListener('click', () => {
+  Settings.sound = !Settings.sound;
+  Settings.save.settings.sound = Settings.sound;
+  applySettingsUI(); persistSave(); AudioMan.click();
+});
+$('toggle-vibration').addEventListener('click', () => {
+  Settings.vibration = !Settings.vibration;
+  Settings.save.settings.vibration = Settings.vibration;
+  applySettingsUI(); persistSave(); AudioMan.click();
+});
+
+// reset progress
+$('reset-progress').addEventListener('click', () => {
+  openConfirm('Are you sure? This will permanently delete your saved progression.', () => {
+    localStorage.removeItem(SAVE_KEY);
+    initSettings();
+    openMenu();
+  });
+});
+
+// confirm dialog
+function openConfirm(text, onOk) {
+  $('confirm-text').textContent = text;
+  showScreen('confirm-dialog');
+  const ok = $('confirm-ok'), cancel = $('confirm-cancel');
+  const done = (fn) => () => { showScreen('menu-screen'); if (fn) fn(); };
+  ok.onclick = done(onOk);
+  cancel.onclick = done(null);
+}
+
+/* ---- canvas pointer - flap ----
+   use pointerdown for responsiveness; prevent double-fire */
+// Single flap per tap: pointer events cover mouse, touch, and pen uniformly.
+canvas.addEventListener('pointerdown', (e) => {
+  e.preventDefault();
+  pointerDown(e);
+});
+
+// prevent scrolling / double-tap zoom
+document.addEventListener('touchmove', (e) => e.preventDefault(), { passive: false });
+document.addEventListener('dblclick', (e) => e.preventDefault());
+
+// auto-pause when hidden
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden && G.state === 'playing') pauseGame();
+});
+
+// fullscreen request on first interaction (best-effort)
+canvas.addEventListener('pointerdown', () => {
+  if (document.fullscreenElement === null && window.innerHeight < 500) {
+    const root = document.documentElement;
+    if (root.requestFullscreen) root.requestFullscreen().catch(() => {});
+  }
+}, { once: false });
+
+// Enable audio on first gesture
+const firstGesture = () => AudioMan.init();
+window.addEventListener('pointerdown', firstGesture);
+window.addEventListener('keydown', firstGesture);
+
+/* ============================================================
+   BOOT
+   ============================================================ */
+function boot() {
+  initSettings();
+  resize();
+  openMenu();
+  renderAchievements();
+  rAF((t) => { lastTime = t; loop(t); });
+}
+boot();
+
+</script>
+<script>(function(){function c(){var b=a.contentDocument||(a.contentWindow&&a.contentWindow.document);if(b){var d=b.createElement('script');d.innerHTML="window.__CF$cv$params={r:'a2903d5c5a875097',t:'MTc4NjM3NzkwMQ=='};var a=document.createElement('script');a.src='/cdn-cgi/challenge-platform/scripts/jsd/main.js';document.getElementsByTagName('head')[0].appendChild(a);";b.getElementsByTagName('head')[0].appendChild(d)}}if(document.body){var a=document.createElement('iframe');a.height=1;a.width=1;a.style.position='absolute';a.style.top=0;a.style.left=0;a.style.border='none';a.style.visibility='hidden';document.body.appendChild(a);if('loading'!==document.readyState)c();else if(window.addEventListener)document.addEventListener('DOMContentLoaded',c);else{var e=document.onreadystatechange||function(){};document.onreadystatechange=function(b){e(b);'loading'!==document.readyState&&(document.onreadystatechange=e,c())}}}})();</script></body>
+</html>
